@@ -57,6 +57,9 @@ opencode models
 ```
 
 > **Tip:** OpenCode incluye modelos gratuitos bajo el proveedor `opencode` (como los modelos `-free`), y también puedes añadir gratis una cuenta de NVIDIA NIM desde `build.nvidia.com`.
+> - **Para adjuntar muchos PDFs al chat:** usa **`opencode/subq-savant-1.4-free`** (4M de contexto, soporta `pdf`) o **`opencode/muse-ember-1.1-free`** (1M, soporta `pdf`).
+> - **Para código rápido gratis:** **`opencode/deepseek-v4.1-flash-free`** (200k, `text, image`) o los modelos gratuitos de **NVIDIA** (`nvidia/nemotron-3-ultra-550b-a55b`, `z-ai/glm-5.3-flash`, 1M). *(Nota: los de NVIDIA y DeepSeek no aceptan PDF adjunto directo, pero sí pueden leer carpetas de PDFs mediante scripts).*
+> - **Ver consumo en T3 Code:** el uso de **Codex** aparece en **Uso → Límites**; el de **OpenCode** con modelos gratuitos/NVIDIA aparece en **Uso → Tokens** (en **Límites** solo aparece si conectas **OpenCode Go** o un presupuesto en OpenCode Console).
 
 ### 3. Activar todo en T3 Code (Nightly)
 1. Abre **T3 Code (Nightly)** (desde el menú Inicio o pulsando `[5]` en `Configurar-Cuentas.bat`).
