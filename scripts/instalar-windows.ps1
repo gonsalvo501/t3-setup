@@ -1,0 +1,289 @@
+param(
+    [switch]$Unattended
+)
+
+$ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RootDir = Split-Path -Parent $ScriptDir
+$TemplatesDir = Join-Path $RootDir "templates"
+
+function Write-Title($text) {
+    Write-Host ""
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host "  $text" -ForegroundColor Cyan
+    Write-Host "============================================================" -ForegroundColor Cyan
+}
+
+function Write-Ok($text) {
+    Write-Host "  [OK] $text" -ForegroundColor Green
+}
+
+function Write-Warn($text) {
+    Write-Host "  [!]  $text" -ForegroundColor Yellow
+}
+
+function Write-Err($text) {
+    Write-Host "  [X]  $text" -ForegroundColor Red
+}
+
+function Ask-YesNo($prompt, [bool]$defaultYes = $true) {
+    if ($Unattended) { return $defaultYes }
+    $suffix = if ($defaultYes) { "[S/n]" } else { "[s/N]" }
+    $answer = Read-Host "  $prompt $suffix"
+    if ([string]::IsNullOrWhiteSpace($answer)) { return $defaultYes }
+    return ($answer.Trim().ToLowerInvariant() -in @("s", "si", "y", "yes"))
+}
+
+function Refresh-SessionPath {
+    $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $extra = @(
+        (Join-Path $env:ProgramFiles "nodejs"),
+        (Join-Path $env:APPDATA "npm"),
+        (Join-Path $env:ProgramFiles "Git\cmd"),
+        (Join-Path $env:USERPROFILE ".t3\bin")
+    ) | Where-Object { Test-Path $_ }
+    $combined = @($machinePath, $userPath) + $extra | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    $env:Path = ($combined -join ";")
+}
+
+function Get-NodeMajorVersion {
+    $cmd = Get-Command node -ErrorAction SilentlyContinue
+    if (-not $cmd) { return 0 }
+    try {
+        $ver = (& node --version).Trim()
+        if ($ver -match '^v?(\d+)\.') {
+            return [int]$Matches[1]
+        }
+    } catch {}
+    return 0
+}
+
+function Ensure-Winget {
+    $wg = Get-Command winget -ErrorAction SilentlyContinue
+    return ($null -ne $wg)
+}
+
+Write-Title "Instalacion limpia: T3 Code Nightly + Codex + OpenCode"
+Write-Host "  Este asistente instala las herramientas desde cero para tu propio" -ForegroundColor Gray
+Write-Host "  usuario, sin copiar sesiones ni credenciales de otro ordenador." -ForegroundColor Gray
+
+# ------------------------------------------------------------------
+# 1. Prerrequisitos (Git y Node.js >= 22)
+# ------------------------------------------------------------------
+Write-Title "1/5 Comprobando Git y Node.js"
+
+$hasWinget = Ensure-Winget
+
+$gitCmd = Get-Command git -ErrorAction SilentlyContinue
+if ($gitCmd) {
+    $gitVer = (& git --version)
+    Write-Ok "Git ya esta instalado: $gitVer"
+} else {
+    Write-Warn "Git no esta instalado."
+    if ($hasWinget -and (Ask-YesNo "Instalar Git automaticamente con winget?" $true)) {
+        winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
+        Refresh-SessionPath
+        if (Get-Command git -ErrorAction SilentlyContinue) {
+            Write-Ok "Git instalado correctamente."
+        } else {
+            Write-Warn "Git se instalo, pero puede requerir reiniciar la terminal."
+        }
+    } else {
+        Write-Warn "Descarga Git manualmente en: https://git-scm.com/downloads/win"
+    }
+}
+
+$nodeMajor = Get-NodeMajorVersion
+if ($nodeMajor -ge 22) {
+    Write-Ok "Node.js compatible instalado: $(& node --version)"
+} else {
+    if ($nodeMajor -gt 0) {
+        Write-Warn "Node.js v$nodeMajor detectado, pero Codex CLI requiere Node.js v22 o superior."
+    } else {
+        Write-Warn "Node.js no esta instalado."
+    }
+
+    if ($hasWinget -and (Ask-YesNo "Instalar o actualizar Node.js LTS con winget?" $true)) {
+        winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements
+        Refresh-SessionPath
+        $nodeMajor = Get-NodeMajorVersion
+        if ($nodeMajor -ge 22) {
+            Write-Ok "Node.js listo: $(& node --version)"
+        } else {
+            Write-Err "Node.js se instalo, pero esta ventana aun no ve el nuevo PATH."
+            Write-Warn "Cierra esta ventana, abre una nueva y vuelve a ejecutar Instalar-Todo.bat."
+            exit 1
+        }
+    } else {
+        Write-Err "Necesitas Node.js v22+ (https://nodejs.org/) para instalar Codex y OpenCode."
+        exit 1
+    }
+}
+
+# ------------------------------------------------------------------
+# 2. T3 Code (Nightly) Desktop GUI
+# ------------------------------------------------------------------
+Write-Title "2/5 Instalando T3 Code (Nightly)"
+
+$t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
+$installT3Desktop = $true
+if (Test-Path $t3Exe) {
+    $verInfo = (Get-Item $t3Exe).VersionInfo.FileVersion
+    Write-Ok "Ya tienes T3 Code (Nightly) instalado (version $verInfo)."
+    $installT3Desktop = Ask-YesNo "Quieres descargar e instalar la ultima build Nightly de todas formas?" $false
+}
+
+if ($installT3Desktop) {
+    $archSuffix = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    Write-Host "  Buscando la ultima release Nightly en GitHub (arquitectura: $archSuffix)..." -ForegroundColor Gray
+    try {
+        $headers = @{ "User-Agent" = "T3Code-Friend-Installer" }
+        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=20" -Headers $headers
+        $nightly = $releases | Where-Object { $_.prerelease -and $_.tag_name -match '-nightly\.' } | Select-Object -First 1
+
+        if (-not $nightly) {
+            throw "No se encontro ninguna release Nightly en las ultimas 20 publicaciones."
+        }
+
+        $assetPattern = "^T3-Code-.*-$archSuffix\.exe$"
+        $asset = $nightly.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
+        if (-not $asset) {
+            throw "No se encontro el instalador Windows ($assetPattern) en $($nightly.tag_name)."
+        }
+
+        $installerPath = Join-Path $env:TEMP $asset.name
+        Write-Host "  Descargando $($asset.name) ($([Math]::Round($asset.size / 1MB, 1)) MB)..." -ForegroundColor Gray
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -UseBasicParsing
+
+        Write-Host "  Ejecutando el instalador de T3 Code Nightly..." -ForegroundColor Gray
+        if ($Unattended) {
+            Write-Host "  (Instalacion automatica en segundo plano, espera unos segundos...)" -ForegroundColor DarkGray
+            $proc = Start-Process -FilePath $installerPath -ArgumentList "/S" -Wait -PassThru
+        } else {
+            Write-Host "  (Sigue el asistente si aparece en pantalla; es rapido)" -ForegroundColor DarkGray
+            $proc = Start-Process -FilePath $installerPath -Wait -PassThru
+        }
+        if ($proc.ExitCode -eq 0 -or (Test-Path $t3Exe)) {
+            Write-Ok "T3 Code Nightly ($($nightly.tag_name)) instalado correctamente."
+        } else {
+            Write-Warn "El instalador termino con codigo $($proc.ExitCode)."
+        }
+    } catch {
+        Write-Err "No se pudo descargar automaticamente T3 Code Nightly: $($_.Exception.Message)"
+        Write-Warn "Puedes descargarlo manualmente desde: https://github.com/pingdotgg/t3code/releases"
+    }
+}
+
+Write-Host "  Nota: Al abrir la app de escritorio, T3 Code creara automaticamente el comando 't3'." -ForegroundColor DarkGray
+if (Ask-YesNo "Quieres instalar tambien la CLI independiente de T3 Code (canal nightly)?" $false) {
+    try {
+        powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command '$env:T3CODE_CHANNEL="nightly"; irm https://t3.codes/install.ps1 | iex'
+        if ($LASTEXITCODE -eq 0) {
+            Write-Ok "CLI independiente de T3 Code instalada."
+        } else {
+            Write-Warn "La instalacion de la CLI independiente devolvio codigo $LASTEXITCODE."
+        }
+    } catch {
+        Write-Warn "No se pudo instalar la CLI independiente: $($_.Exception.Message)"
+    }
+}
+
+# ------------------------------------------------------------------
+# 3. OpenAI Codex CLI (@openai/codex)
+# ------------------------------------------------------------------
+Write-Title "3/5 Instalando OpenAI Codex CLI (@openai/codex)"
+
+if (Ask-YesNo "Instalar o actualizar OpenAI Codex CLI globalmente via npm?" $true) {
+    & npm install -g @openai/codex@latest
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Fallo la instalacion de @openai/codex."
+    } else {
+        Refresh-SessionPath
+        $codexCmd = Get-Command codex -ErrorAction SilentlyContinue
+        if ($codexCmd) {
+            Write-Ok "Codex instalado: $(& codex --version)"
+        } else {
+            Write-Warn "Se instalo @openai/codex, reinicia la terminal para usar el comando 'codex'."
+        }
+    }
+}
+
+# ------------------------------------------------------------------
+# 4. OpenCode CLI (@opencode/cli)
+# ------------------------------------------------------------------
+Write-Title "4/5 Instalando OpenCode CLI (@opencode/cli)"
+
+if (Ask-YesNo "Instalar o actualizar OpenCode CLI (@opencode/cli) globalmente via npm?" $true) {
+    & npm install -g @opencode/cli@latest
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Fallo la instalacion de @opencode/cli."
+    } else {
+        Refresh-SessionPath
+        $opencodeCmd = Get-Command opencode -ErrorAction SilentlyContinue
+        if ($opencodeCmd) {
+            Write-Ok "OpenCode instalado: $(& opencode --version)"
+        } else {
+            Write-Warn "Se instalo @opencode/cli, reinicia la terminal para usar el comando 'opencode'."
+        }
+    }
+}
+
+# ------------------------------------------------------------------
+# 5. Plantillas de configuracion limpia (sin credenciales)
+# ------------------------------------------------------------------
+Write-Title "5/5 Configuracion base limpia"
+
+$codexDir = Join-Path $env:USERPROFILE ".codex"
+$codexConfigDest = Join-Path $codexDir "config.toml"
+$codexTemplate = Join-Path $TemplatesDir "codex-config.toml"
+
+if (-not (Test-Path $codexConfigDest)) {
+    if (Ask-YesNo "Crear configuracion base recomendada para Codex en Windows ($codexConfigDest)?" $true) {
+        New-Item -ItemType Directory -Force -Path $codexDir | Out-Null
+        Copy-Item -Path $codexTemplate -Destination $codexConfigDest
+        Write-Ok "Creado $codexConfigDest (sandbox = unelevated para Windows)."
+    }
+} else {
+    Write-Ok "Ya existe $codexConfigDest (se respeta tu configuracion actual)."
+}
+
+$opencodeDir = Join-Path $env:USERPROFILE ".config\opencode"
+$opencodeConfigDest = Join-Path $opencodeDir "opencode.json"
+$opencodeTemplate = Join-Path $TemplatesDir "opencode.starter.json"
+
+if (-not (Test-Path $opencodeConfigDest)) {
+    if (Ask-YesNo "Crear archivo inicial limpio para OpenCode ($opencodeConfigDest)?" $true) {
+        New-Item -ItemType Directory -Force -Path $opencodeDir | Out-Null
+        Copy-Item -Path $opencodeTemplate -Destination $opencodeConfigDest
+        Write-Ok "Creado $opencodeConfigDest."
+    }
+} else {
+    Write-Ok "Ya existe $opencodeConfigDest (se respeta tu configuracion actual)."
+}
+
+# ------------------------------------------------------------------
+# Resumen final
+# ------------------------------------------------------------------
+Write-Title "Instalacion completada"
+Write-Host "  Siguientes pasos para usar T3 Code con tus propias cuentas:" -ForegroundColor White
+Write-Host "    1. Ejecuta 'Configurar-Cuentas.bat' (o en terminal):" -ForegroundColor Gray
+Write-Host "         codex login            (tu cuenta ChatGPT o API key de OpenAI)" -ForegroundColor Cyan
+Write-Host "         opencode auth login    (tu proveedor: OpenCode, NVIDIA, Anthropic, etc.)" -ForegroundColor Cyan
+Write-Host "    2. Abre 'T3 Code (Nightly)' desde el menu Inicio." -ForegroundColor Gray
+Write-Host "    3. En T3 Code -> Ajustes (Settings) -> Providers, activa Codex y OpenCode." -ForegroundColor Gray
+Write-Host ""
+
+if ($Unattended) {
+    Write-Host "  Abriendo el menu de configuracion de cuentas..." -ForegroundColor Green
+    & (Join-Path $ScriptDir "configurar-cuentas.ps1")
+} else {
+    if (Ask-YesNo "Quieres abrir ahora el asistente de cuentas (Configurar-Cuentas)?" $true) {
+        & (Join-Path $ScriptDir "configurar-cuentas.ps1")
+    } elseif ((Test-Path $t3Exe) -and (Ask-YesNo "Quieres abrir T3 Code (Nightly) ahora?" $true)) {
+        Start-Process -FilePath $t3Exe
+    }
+}

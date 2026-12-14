@@ -1,0 +1,94 @@
+$ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+function Write-Header($title) {
+    Write-Host ""
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host "  $title" -ForegroundColor Cyan
+    Write-Host "============================================================" -ForegroundColor Cyan
+}
+
+function Show-Status {
+    Write-Header "Estado actual de herramientas y sesiones"
+
+    $t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
+    if (Test-Path $t3Exe) {
+        $ver = (Get-Item $t3Exe).VersionInfo.FileVersion
+        Write-Host "  [OK] T3 Code Nightly: $ver" -ForegroundColor Green
+    } else {
+        Write-Host "  [X]  T3 Code Nightly: No encontrado en $t3Exe" -ForegroundColor Red
+    }
+
+    if (Get-Command codex -ErrorAction SilentlyContinue) {
+        Write-Host "  [OK] Codex CLI: $(& codex --version)" -ForegroundColor Green
+        Write-Host "       Estado de sesion Codex:" -ForegroundColor Gray
+        & codex login status 2>&1 | ForEach-Object { Write-Host "         $_" -ForegroundColor DarkGray }
+    } else {
+        Write-Host "  [X]  Codex CLI: No encontrado en PATH" -ForegroundColor Red
+    }
+
+    if (Get-Command opencode -ErrorAction SilentlyContinue) {
+        Write-Host "  [OK] OpenCode CLI: $(& opencode --version)" -ForegroundColor Green
+        Write-Host "       Cuentas OpenCode configuradas:" -ForegroundColor Gray
+        & opencode auth list 2>&1 | ForEach-Object { Write-Host "         $_" -ForegroundColor DarkGray }
+    } else {
+        Write-Host "  [X]  OpenCode CLI: No encontrado en PATH" -ForegroundColor Red
+    }
+}
+
+while ($true) {
+    Show-Status
+    Write-Host ""
+    Write-Host "  Elige una opcion:" -ForegroundColor White
+    Write-Host "    [1] Iniciar sesion en Codex (ChatGPT / OpenAI API)" -ForegroundColor Cyan
+    Write-Host "    [2] Iniciar sesion en OpenCode (OpenCode Zen / NVIDIA / Anthropic / etc.)" -ForegroundColor Cyan
+    Write-Host "    [3] Diagnosticar Codex (codex doctor)" -ForegroundColor Cyan
+    Write-Host "    [4] Ver modelos disponibles en OpenCode (opencode models)" -ForegroundColor Cyan
+    Write-Host "    [5] Abrir T3 Code (Nightly)" -ForegroundColor Green
+    Write-Host "    [0] Salir" -ForegroundColor Gray
+    Write-Host ""
+
+    $choice = Read-Host "  Opcion"
+    switch ($choice.Trim()) {
+        "1" {
+            if (Get-Command codex -ErrorAction SilentlyContinue) {
+                & codex login
+            } else {
+                Write-Host "  Codex no esta instalado o falta reiniciar la terminal." -ForegroundColor Red
+            }
+        }
+        "2" {
+            if (Get-Command opencode -ErrorAction SilentlyContinue) {
+                & opencode auth login
+            } else {
+                Write-Host "  OpenCode no esta instalado o falta reiniciar la terminal." -ForegroundColor Red
+            }
+        }
+        "3" {
+            if (Get-Command codex -ErrorAction SilentlyContinue) {
+                & codex doctor
+            }
+        }
+        "4" {
+            if (Get-Command opencode -ErrorAction SilentlyContinue) {
+                & opencode models
+            }
+        }
+        "5" {
+            $t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
+            if (Test-Path $t3Exe) {
+                Start-Process -FilePath $t3Exe
+            } else {
+                Write-Host "  No se encontro T3 Code (Nightly).exe." -ForegroundColor Red
+            }
+        }
+        "0" {
+            break
+        }
+        default {
+            Write-Host "  Opcion no valida." -ForegroundColor Yellow
+        }
+    }
+
+    if ($choice.Trim() -eq "0") { break }
+}
