@@ -1,6 +1,15 @@
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+$machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$extraPath = @(
+    (Join-Path $env:ProgramFiles "nodejs"),
+    (Join-Path $env:APPDATA "npm"),
+    (Join-Path $env:USERPROFILE ".t3\bin")
+) | Where-Object { Test-Path $_ }
+$env:Path = ((@($machinePath, $userPath) + $extraPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ";")
+
 function Write-Header($title) {
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan

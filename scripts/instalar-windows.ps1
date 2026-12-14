@@ -37,6 +37,47 @@ function Ask-YesNo($prompt, [bool]$defaultYes = $true) {
     return ($answer.Trim().ToLowerInvariant() -in @("s", "si", "y", "yes"))
 }
 
+function Ensure-ExecutionPolicy {
+    try {
+        $current = Get-ExecutionPolicy -Scope CurrentUser
+        if ($current -in @("Undefined", "Restricted", "AllSigned")) {
+            Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue
+            Write-Ok "Politica de PowerShell ajustada (CurrentUser = RemoteSigned) para permitir comandos npm."
+        }
+    } catch {}
+}
+
+function Ensure-UserPathEntry([string]$dir) {
+    if (-not (Test-Path $dir)) { return }
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $parts = @()
+    if (-not [string]::IsNullOrWhiteSpace($userPath)) {
+        $parts = $userPath -split ";" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    }
+    $normalizedTarget = $dir.TrimEnd('\', '/')
+    $exists = $false
+    foreach ($p in $parts) {
+        if ($p.TrimEnd('\', '/').Equals($normalizedTarget, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $exists = $true
+            break
+        }
+    }
+    if (-not $exists) {
+        $newPath = (@($parts) + $dir) -join ";"
+        [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
+    }
+}
+
+function Invoke-External([scriptblock]$cmd) {
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $cmd
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Refresh-SessionPath {
     $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -70,6 +111,7 @@ function Ensure-Winget {
 Write-Title "Instalacion limpia: T3 Code Nightly + Codex + OpenCode"
 Write-Host "  Este asistente instala las herramientas desde cero para tu propio" -ForegroundColor Gray
 Write-Host "  usuario, sin copiar sesiones ni credenciales de otro ordenador." -ForegroundColor Gray
+Ensure-ExecutionPolicy
 
 # ------------------------------------------------------------------
 # 1. Prerrequisitos (Git y Node.js >= 22)
@@ -85,7 +127,7 @@ if ($gitCmd) {
 } else {
     Write-Warn "Git no esta instalado."
     if ($hasWinget -and (Ask-YesNo "Instalar Git automaticamente con winget?" $true)) {
-        winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
+        Invoke-External { winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements }
         Refresh-SessionPath
         if (Get-Command git -ErrorAction SilentlyContinue) {
             Write-Ok "Git instalado correctamente."
@@ -108,7 +150,14 @@ if ($nodeMajor -ge 22) {
     }
 
     if ($hasWinget -and (Ask-YesNo "Instalar o actualizar Node.js LTS con winget?" $true)) {
-        winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements
+        if ($nodeMajor -gt 0 -and $nodeMajor -lt 22) {
+            Invoke-External { winget upgrade --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements }
+            if ($LASTEXITCODE -ne 0) {
+                Invoke-External { winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements }
+            }
+        } else {
+            Invoke-External { winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements }
+        }
         Refresh-SessionPath
         $nodeMajor = Get-NodeMajorVersion
         if ($nodeMajor -ge 22) {
@@ -159,7 +208,7 @@ if ($installT3Desktop) {
         Write-Host "  Descargando $($asset.name) ($([Math]::Round($asset.size / 1MB, 1)) MB)..." -ForegroundColor Gray
         $curlExe = Get-Command curl.exe -ErrorAction SilentlyContinue
         if ($curlExe) {
-            & curl.exe -fL --progress-bar -o $installerPath $asset.browser_download_url
+            Invoke-External { & curl.exe -fL --progress-bar -o $installerPath $asset.browser_download_url }
             if ($LASTEXITCODE -ne 0) {
                 throw "curl.exe fallo al descargar el instalador (codigo $LASTEXITCODE)."
             }
@@ -181,11 +230,13 @@ if ($installT3Desktop) {
             Write-Host "  (Sigue el asistente si aparece en pantalla; es rapido)" -ForegroundColor DarkGray
             $proc = Start-Process -FilePath $installerPath -Wait -PassThru
         }
-        if ($proc.ExitCode -eq 0 -or (Test-Path $t3Exe)) {
+        if (($proc -and $proc.ExitCode -eq 0) -or (Test-Path $t3Exe)) {
             Write-Ok "T3 Code Nightly ($($nightly.tag_name)) instalado correctamente."
         } else {
-            Write-Warn "El instalador termino con codigo $($proc.ExitCode)."
+            $code = if ($proc) { $proc.ExitCode } else { "desconocido" }
+            Write-Warn "El instalador termino con codigo $code."
         }
+        Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
     } catch {
         Write-Err "No se pudo descargar automaticamente T3 Code Nightly: $($_.Exception.Message)"
         Write-Warn "Puedes descargarlo manualmente desde: https://github.com/pingdotgg/t3code/releases"
@@ -211,11 +262,14 @@ if (Ask-YesNo "Quieres instalar tambien la CLI independiente de T3 Code (canal n
 # ------------------------------------------------------------------
 Write-Title "3/5 Instalando OpenAI Codex CLI (@openai/codex)"
 
+$npmBin = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { "npm.cmd" } else { "npm" }
+
 if (Ask-YesNo "Instalar o actualizar OpenAI Codex CLI globalmente via npm?" $true) {
-    & npm install -g @openai/codex@latest
+    Invoke-External { & $npmBin install -g @openai/codex@latest }
     if ($LASTEXITCODE -ne 0) {
         Write-Err "Fallo la instalacion de @openai/codex."
     } else {
+        Ensure-UserPathEntry (Join-Path $env:APPDATA "npm")
         Refresh-SessionPath
         $codexCmd = Get-Command codex -ErrorAction SilentlyContinue
         if ($codexCmd) {
@@ -232,10 +286,11 @@ if (Ask-YesNo "Instalar o actualizar OpenAI Codex CLI globalmente via npm?" $tru
 Write-Title "4/5 Instalando OpenCode CLI (@opencode/cli)"
 
 if (Ask-YesNo "Instalar o actualizar OpenCode CLI (@opencode/cli) globalmente via npm?" $true) {
-    & npm install -g @opencode/cli@latest
+    Invoke-External { & $npmBin install -g @opencode/cli@latest }
     if ($LASTEXITCODE -ne 0) {
         Write-Err "Fallo la instalacion de @opencode/cli."
     } else {
+        Ensure-UserPathEntry (Join-Path $env:APPDATA "npm")
         Refresh-SessionPath
         $opencodeCmd = Get-Command opencode -ErrorAction SilentlyContinue
         if ($opencodeCmd) {
