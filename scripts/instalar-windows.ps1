@@ -157,7 +157,21 @@ if ($installT3Desktop) {
 
         $installerPath = Join-Path $env:TEMP $asset.name
         Write-Host "  Descargando $($asset.name) ($([Math]::Round($asset.size / 1MB, 1)) MB)..." -ForegroundColor Gray
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -UseBasicParsing
+        $curlExe = Get-Command curl.exe -ErrorAction SilentlyContinue
+        if ($curlExe) {
+            & curl.exe -fL --progress-bar -o $installerPath $asset.browser_download_url
+            if ($LASTEXITCODE -ne 0) {
+                throw "curl.exe fallo al descargar el instalador (codigo $LASTEXITCODE)."
+            }
+        } else {
+            $savedProgress = $ProgressPreference
+            try {
+                $ProgressPreference = "SilentlyContinue"
+                Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -UseBasicParsing
+            } finally {
+                $ProgressPreference = $savedProgress
+            }
+        }
 
         Write-Host "  Ejecutando el instalador de T3 Code Nightly..." -ForegroundColor Gray
         if ($Unattended) {

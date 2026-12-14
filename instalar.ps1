@@ -2,6 +2,7 @@
 #   irm https://raw.githubusercontent.com/sanjurjogon-crypto/poner-t3code-en-el-ordenador-de-un-amigo/main/instalar.ps1 | iex
 
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
