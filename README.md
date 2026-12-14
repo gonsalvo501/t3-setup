@@ -93,7 +93,8 @@ chmod +x scripts/instalar-mac-linux.sh
 │   └── instalar-mac-linux.sh       # Instalador equivalente para macOS / Linux
 └── templates/
     ├── codex-config.toml           # Config base limpia de Codex para Windows (sandbox unelevated)
-    └── opencode.starter.json       # Config base limpia de OpenCode (sin claves)
+    ├── opencode.starter.json       # Config base limpia de OpenCode (sin claves)
+    └── t3-settings.starter.json    # Activa Codex y OpenCode con seguimiento de uso (usageAccess)
 ```
 
 ---

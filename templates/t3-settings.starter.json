@@ -1,0 +1,16 @@
+{
+  "providerInstances": {
+    "codex": {
+      "driver": "codex",
+      "displayName": "Codex",
+      "enabled": true,
+      "usageAccess": "allowed"
+    },
+    "opencode": {
+      "driver": "opencode",
+      "displayName": "OpenCode",
+      "enabled": true,
+      "usageAccess": "allowed"
+    }
+  }
+}

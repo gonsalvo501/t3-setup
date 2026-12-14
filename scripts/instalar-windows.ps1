@@ -334,6 +334,20 @@ if (-not (Test-Path $opencodeConfigDest)) {
     Write-Ok "Ya existe $opencodeConfigDest (se respeta tu configuracion actual)."
 }
 
+$t3UserDataDir = Join-Path $env:USERPROFILE ".t3\userdata"
+$t3SettingsDest = Join-Path $t3UserDataDir "settings.json"
+$t3SettingsTemplate = Join-Path $TemplatesDir "t3-settings.starter.json"
+
+if (-not (Test-Path $t3SettingsDest)) {
+    if (Ask-YesNo "Activar Codex y OpenCode con seguimiento de uso en T3 Code ($t3SettingsDest)?" $true) {
+        New-Item -ItemType Directory -Force -Path $t3UserDataDir | Out-Null
+        Copy-Item -Path $t3SettingsTemplate -Destination $t3SettingsDest
+        Write-Ok "Creado $t3SettingsDest (Codex y OpenCode activados con usageAccess = allowed)."
+    }
+} else {
+    Write-Ok "Ya existe $t3SettingsDest (se respeta tu configuracion actual de T3 Code)."
+}
+
 # ------------------------------------------------------------------
 # Resumen final
 # ------------------------------------------------------------------
