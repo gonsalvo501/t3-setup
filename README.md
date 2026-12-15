@@ -1,11 +1,11 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Instalar T3 Code Nightly + Codex + OpenCode
+# T3code ayudas — Instalar T3 Code Nightly + Codex + OpenCode
 
 > **Instalación en 1 paso (Windows):** abre **PowerShell**, pulsa el botón de copiar en el recuadro de abajo, pégalo y pulsa **Enter**.
 
 ```powershell
-irm https://raw.githubusercontent.com/sanjurjogon-crypto/poner-t3code-en-el-ordenador-de-un-amigo/main/instalar.ps1 | iex
+irm https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/instalar.ps1 | iex
 ```
 
 Este repositorio monta **desde cero y de forma automática** un entorno limpio e independiente con:
@@ -69,8 +69,8 @@ En el menú que se abre automáticamente (o abriendo **`Configurar-Cuentas.bat`*
 ## Instalación en macOS / Linux
 
 ```bash
-git clone https://github.com/sanjurjogon-crypto/poner-t3code-en-el-ordenador-de-un-amigo.git
-cd poner-t3code-en-el-ordenador-de-un-amigo
+git clone https://github.com/sanjurjogon-crypto/T3code-ayudas.git
+cd T3code-ayudas
 chmod +x scripts/instalar-mac-linux.sh
 ./scripts/instalar-mac-linux.sh
 ```

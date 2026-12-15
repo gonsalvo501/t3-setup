@@ -1,12 +1,12 @@
 # Instalador remoto en 1 linea para Windows PowerShell:
-#   irm https://raw.githubusercontent.com/sanjurjogon-crypto/poner-t3code-en-el-ordenador-de-un-amigo/main/instalar.ps1 | iex
+#   irm https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/instalar.ps1 | iex
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$repoZip = "https://github.com/sanjurjogon-crypto/poner-t3code-en-el-ordenador-de-un-amigo/archive/refs/heads/main.zip"
+$repoZip = "https://github.com/sanjurjogon-crypto/T3code-ayudas/archive/refs/heads/main.zip"
 $installDir = Join-Path $env:USERPROFILE "T3Code-Amigo-Setup"
 $zipPath = Join-Path $env:TEMP "t3code-amigo-setup.zip"
 $extractTmp = Join-Path $env:TEMP "t3code-amigo-extract"
