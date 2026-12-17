@@ -66,7 +66,17 @@ En el menú que se abre automáticamente (o abriendo **`Configurar-Cuentas.bat`*
 
 ---
 
-## Instalación en macOS / Linux
+## Instalación en Linux (1 comando)
+
+Abre una terminal en Linux (Ubuntu/Debian/Mint, Fedora o Arch) y ejecuta:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/instalar.sh | bash
+```
+
+*(Instala automáticamente `curl`, `git`, Node.js 22 LTS, T3 Code Nightly `.deb` o `.AppImage`, `@openai/codex`, `@opencode/cli` y las configuraciones base).*
+
+## Instalación en macOS
 
 ```bash
 git clone https://github.com/sanjurjogon-crypto/T3code-ayudas.git
@@ -83,7 +93,8 @@ chmod +x scripts/instalar-mac-linux.sh
 .
 ├── Instalar-Todo.bat               # Instalador automático 1-clic (Windows)
 ├── Configurar-Cuentas.bat          # Menú para iniciar sesión, diagnosticar y abrir T3 Code
-├── instalar.ps1                    # Bootstrapper remoto para instalar con 1 comando desde GitHub
+├── instalar.ps1                    # Bootstrapper remoto para instalar con 1 comando (Windows)
+├── instalar.sh                     # Instalador automático 1-comando (Linux)
 ├── README.md                       # Esta guía
 ├── scripts/
 │   ├── instalar-windows.ps1        # Instalador PowerShell (soporta modo -Unattended)
