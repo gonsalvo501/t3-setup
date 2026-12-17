@@ -17,15 +17,47 @@ function Write-Header($title) {
     Write-Host "============================================================" -ForegroundColor Cyan
 }
 
+function Find-T3CodeExe {
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code.exe"),
+        (Join-Path $env:ProgramFiles "t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:ProgramFiles "t3code\T3 Code.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:USERPROFILE "scoop\apps\t3code\current\T3 Code (Nightly).exe"),
+        (Join-Path $env:USERPROFILE "scoop\apps\t3code\current\T3 Code.exe")
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    $regRoots = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    $apps = Get-ItemProperty $regRoots -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "T3 Code" }
+    foreach ($app in $apps) {
+        if ($app.DisplayIcon) {
+            $iconPath = ($app.DisplayIcon -split ",")[0].Trim('"')
+            if ($iconPath -match '\.exe$' -and (Test-Path $iconPath)) { return $iconPath }
+        }
+        if ($app.InstallLocation -and (Test-Path $app.InstallLocation)) {
+            $exe = Get-ChildItem -Path $app.InstallLocation -Filter "T3 Code*.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe) { return $exe.FullName }
+        }
+    }
+    return $null
+}
+
 function Show-Status {
     Write-Header "Estado actual de herramientas y sesiones"
 
-    $t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
-    if (Test-Path $t3Exe) {
+    $t3Exe = Find-T3CodeExe
+    if ($t3Exe -and (Test-Path $t3Exe)) {
         $ver = (Get-Item $t3Exe).VersionInfo.FileVersion
-        Write-Host "  [OK] T3 Code Nightly: $ver" -ForegroundColor Green
+        Write-Host "  [OK] T3 Code Nightly: $ver ($t3Exe)" -ForegroundColor Green
     } else {
-        Write-Host "  [X]  T3 Code Nightly: No encontrado en $t3Exe" -ForegroundColor Red
+        Write-Host "  [X]  T3 Code Nightly: No encontrado" -ForegroundColor Red
     }
 
     if (Get-Command codex -ErrorAction SilentlyContinue) {
@@ -84,11 +116,11 @@ while ($true) {
             }
         }
         "5" {
-            $t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
-            if (Test-Path $t3Exe) {
+            $t3Exe = Find-T3CodeExe
+            if ($t3Exe -and (Test-Path $t3Exe)) {
                 Start-Process -FilePath $t3Exe
             } else {
-                Write-Host "  No se encontro T3 Code (Nightly).exe." -ForegroundColor Red
+                Write-Host "  No se encontro T3 Code instalado." -ForegroundColor Red
             }
         }
         "0" {

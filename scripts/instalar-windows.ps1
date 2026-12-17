@@ -104,6 +104,59 @@ function Get-NodeMajorVersion {
     return 0
 }
 
+function Find-T3CodeExe {
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code.exe"),
+        (Join-Path $env:ProgramFiles "t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:ProgramFiles "t3code\T3 Code.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "t3code\T3 Code (Nightly).exe"),
+        (Join-Path $env:USERPROFILE "scoop\apps\t3code\current\T3 Code (Nightly).exe"),
+        (Join-Path $env:USERPROFILE "scoop\apps\t3code\current\T3 Code.exe")
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+
+    $regRoots = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    foreach ($root in $regRoots) {
+        $apps = Get-ItemProperty $regRoots -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "T3 Code" }
+        foreach ($app in $apps) {
+            if ($app.DisplayIcon) {
+                $iconPath = ($app.DisplayIcon -split ",")[0].Trim('"')
+                if ($iconPath -match '\.exe$' -and (Test-Path $iconPath)) { return $iconPath }
+            }
+            if ($app.InstallLocation -and (Test-Path $app.InstallLocation)) {
+                $exe = Get-ChildItem -Path $app.InstallLocation -Filter "T3 Code*.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($exe) { return $exe.FullName }
+            }
+        }
+        break
+    }
+
+    try {
+        $wsh = New-Object -ComObject WScript.Shell
+        $lnkDirs = @(
+            (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"),
+            (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs"),
+            ([Environment]::GetFolderPath("Desktop"))
+        ) | Where-Object { $_ -and (Test-Path $_) }
+        foreach ($ld in $lnkDirs) {
+            $lnks = Get-ChildItem -Path $ld -Filter "*T3 Code*.lnk" -Recurse -ErrorAction SilentlyContinue
+            foreach ($lnk in $lnks) {
+                $target = $wsh.CreateShortcut($lnk.FullName).TargetPath
+                if ($target -and (Test-Path $target)) { return $target }
+            }
+        }
+    } catch {}
+
+    return $null
+}
+
 function Ensure-Winget {
     $wg = Get-Command winget -ErrorAction SilentlyContinue
     return ($null -ne $wg)
@@ -186,11 +239,11 @@ if ($t3Procs) {
     Start-Sleep -Seconds 2
 }
 
-$t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
+$t3Exe = Find-T3CodeExe
 $installT3Desktop = $true
-if (Test-Path $t3Exe) {
+if ($t3Exe -and (Test-Path $t3Exe)) {
     $verInfo = (Get-Item $t3Exe).VersionInfo.FileVersion
-    Write-Ok "Ya tienes T3 Code (Nightly) instalado (version $verInfo)."
+    Write-Ok "Ya tienes T3 Code instalado en: $t3Exe (version $verInfo)."
     $installT3Desktop = Ask-YesNo "Quieres descargar e instalar la ultima build Nightly de todas formas?" $false
 }
 
@@ -267,11 +320,12 @@ if ($installT3Desktop) {
             Write-Host "  (Sigue el asistente si aparece en pantalla; es rapido)" -ForegroundColor DarkGray
             $proc = Start-Process -FilePath $installerPath -Wait -PassThru
         }
-        if ($proc -and $proc.ExitCode -eq 0 -and (Test-Path $t3Exe)) {
-            Write-Ok "T3 Code Nightly ($tagName) instalado correctamente."
+        $t3Exe = Find-T3CodeExe
+        if ($proc -and $proc.ExitCode -eq 0 -and $t3Exe -and (Test-Path $t3Exe)) {
+            Write-Ok "T3 Code Nightly ($tagName) instalado correctamente en: $t3Exe"
         } else {
             $code = if ($proc) { $proc.ExitCode } else { "desconocido" }
-            Write-Err "El instalador termino con codigo $code o no se encontro $t3Exe."
+            Write-Err "El instalador termino con codigo $code o no se encontro T3 Code instalado."
         }
         Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
     } catch {
@@ -405,7 +459,7 @@ if ($Unattended) {
 } else {
     if (Ask-YesNo "Quieres abrir ahora el asistente de cuentas (Configurar-Cuentas)?" $true) {
         & (Join-Path $ScriptDir "configurar-cuentas.ps1")
-    } elseif ((Test-Path $t3Exe) -and (Ask-YesNo "Quieres abrir T3 Code (Nightly) ahora?" $true)) {
+    } elseif ($t3Exe -and (Test-Path $t3Exe) -and (Ask-YesNo "Quieres abrir T3 Code (Nightly) ahora?" $true)) {
         Start-Process -FilePath $t3Exe
     }
 }
