@@ -141,6 +141,12 @@ fi
 
 # Instalar CLI t3 (opcional si está disponible)
 T3CODE_CHANNEL=nightly curl -fsSL https://t3.codes/install.sh | sh || true
+export PATH="$HOME/.local/bin:$PATH"
+for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+  if [ -f "$rc" ] && ! grep -q '\.local/bin' "$rc"; then
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$rc"
+  fi
+done
 
 # 4. Instalar @openai/codex y @opencode/cli sin errores EACCES
 echo ""
