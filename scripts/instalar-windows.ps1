@@ -85,7 +85,8 @@ function Refresh-SessionPath {
         (Join-Path $env:ProgramFiles "nodejs"),
         (Join-Path $env:APPDATA "npm"),
         (Join-Path $env:ProgramFiles "Git\cmd"),
-        (Join-Path $env:USERPROFILE ".t3\bin")
+        (Join-Path $env:USERPROFILE ".t3\bin"),
+        (Join-Path $env:USERPROFILE ".local\bin")
     ) | Where-Object { Test-Path $_ }
     $combined = @($machinePath, $userPath) + $extra | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
     $env:Path = ($combined -join ";")
@@ -178,6 +179,13 @@ if ($nodeMajor -ge 22) {
 # ------------------------------------------------------------------
 Write-Title "2/5 Instalando T3 Code (Nightly)"
 
+$t3Procs = Get-Process -Name "T3 Code*" -ErrorAction SilentlyContinue
+if ($t3Procs) {
+    Write-Warn "Cerrando T3 Code para poder instalar/actualizar..."
+    $t3Procs | Stop-Process -Force
+    Start-Sleep -Seconds 2
+}
+
 $t3Exe = Join-Path $env:LOCALAPPDATA "Programs\t3code\T3 Code (Nightly).exe"
 $installT3Desktop = $true
 if (Test-Path $t3Exe) {
@@ -190,33 +198,58 @@ if ($installT3Desktop) {
     $archSuffix = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
     Write-Host "  Buscando la ultima release Nightly en GitHub (arquitectura: $archSuffix)..." -ForegroundColor Gray
     try {
-        $headers = @{ "User-Agent" = "T3Code-Friend-Installer" }
-        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=20" -Headers $headers
-        $nightly = $releases | Where-Object { $_.prerelease -and $_.tag_name -match '-nightly\.' } | Select-Object -First 1
+        $downloadUrl = $null
+        $assetName = $null
+        $tagName = $null
 
-        if (-not $nightly) {
-            throw "No se encontro ninguna release Nightly en las ultimas 20 publicaciones."
-        }
-
-        $assetPattern = "^T3-Code-.*-$archSuffix\.exe$"
-        $asset = $nightly.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
-        if (-not $asset) {
-            throw "No se encontro el instalador Windows ($assetPattern) en $($nightly.tag_name)."
-        }
-
-        $installerPath = Join-Path $env:TEMP $asset.name
-        Write-Host "  Descargando $($asset.name) ($([Math]::Round($asset.size / 1MB, 1)) MB)..." -ForegroundColor Gray
-        $curlExe = Get-Command curl.exe -ErrorAction SilentlyContinue
-        if ($curlExe) {
-            Invoke-External { & curl.exe -fL --progress-bar -o $installerPath $asset.browser_download_url }
-            if ($LASTEXITCODE -ne 0) {
-                throw "curl.exe fallo al descargar el instalador (codigo $LASTEXITCODE)."
+        # Metodo principal sin limite de API (HTML + expanded_assets)
+        try {
+            $relHtml = (Invoke-WebRequest -Uri "https://github.com/pingdotgg/t3code/releases" -UseBasicParsing -TimeoutSec 20).Content
+            $tagMatch = [regex]::Match($relHtml, '/pingdotgg/t3code/releases/tag/(v[^"]+?-nightly\.[^"]+?)["\s]')
+            if ($tagMatch.Success) {
+                $tagName = $tagMatch.Groups[1].Value
+                $expHtml = (Invoke-WebRequest -Uri "https://github.com/pingdotgg/t3code/releases/expanded_assets/$tagName" -UseBasicParsing -TimeoutSec 20).Content
+                $exeMatch = [regex]::Match($expHtml, "/pingdotgg/t3code/releases/download/[^""]+/T3-Code-[^""]+-$archSuffix\.exe")
+                if ($exeMatch.Success) {
+                    $downloadUrl = "https://github.com" + $exeMatch.Value
+                    $assetName = [System.IO.Path]::GetFileName($exeMatch.Value)
+                }
             }
-        } else {
+        } catch {}
+
+        # Respaldo via API de GitHub
+        if (-not $downloadUrl) {
+            $headers = @{ "User-Agent" = "T3Code-Friend-Installer" }
+            $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=20" -Headers $headers -TimeoutSec 20
+            $nightly = $releases | Where-Object { $_.prerelease -and $_.tag_name -match '-nightly\.' } | Select-Object -First 1
+            if (-not $nightly) {
+                throw "No se encontro ninguna release Nightly en las ultimas 20 publicaciones."
+            }
+            $tagName = $nightly.tag_name
+            $assetPattern = "^T3-Code-.*-$archSuffix\.exe$"
+            $asset = $nightly.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
+            if (-not $asset) {
+                throw "No se encontro el instalador Windows ($assetPattern) en $tagName."
+            }
+            $downloadUrl = $asset.browser_download_url
+            $assetName = $asset.name
+        }
+
+        $installerPath = Join-Path $env:TEMP $assetName
+        Write-Host "  Descargando $assetName ($tagName)..." -ForegroundColor Gray
+        $curlExe = Get-Command curl.exe -ErrorAction SilentlyContinue
+        $downloaded = $false
+        if ($curlExe) {
+            Invoke-External { & curl.exe -fL --retry 3 --progress-bar -o $installerPath $downloadUrl }
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $installerPath) -and (Get-Item $installerPath).Length -gt 10MB) {
+                $downloaded = $true
+            }
+        }
+        if (-not $downloaded) {
             $savedProgress = $ProgressPreference
             try {
                 $ProgressPreference = "SilentlyContinue"
-                Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -UseBasicParsing
+                Invoke-WebRequest -Uri $downloadUrl -OutFile $installerPath -UseBasicParsing -TimeoutSec 300
             } finally {
                 $ProgressPreference = $savedProgress
             }
@@ -226,15 +259,19 @@ if ($installT3Desktop) {
         if ($Unattended) {
             Write-Host "  (Instalacion automatica en segundo plano, espera unos segundos...)" -ForegroundColor DarkGray
             $proc = Start-Process -FilePath $installerPath -ArgumentList "/S" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+                Write-Warn "El modo silencioso (/S) devolvio codigo $($proc.ExitCode). Reintentando instalador visual..."
+                $proc = Start-Process -FilePath $installerPath -Wait -PassThru
+            }
         } else {
             Write-Host "  (Sigue el asistente si aparece en pantalla; es rapido)" -ForegroundColor DarkGray
             $proc = Start-Process -FilePath $installerPath -Wait -PassThru
         }
-        if (($proc -and $proc.ExitCode -eq 0) -or (Test-Path $t3Exe)) {
-            Write-Ok "T3 Code Nightly ($($nightly.tag_name)) instalado correctamente."
+        if ($proc -and $proc.ExitCode -eq 0 -and (Test-Path $t3Exe)) {
+            Write-Ok "T3 Code Nightly ($tagName) instalado correctamente."
         } else {
             $code = if ($proc) { $proc.ExitCode } else { "desconocido" }
-            Write-Warn "El instalador termino con codigo $code."
+            Write-Err "El instalador termino con codigo $code o no se encontro $t3Exe."
         }
         Remove-Item $installerPath -Force -ErrorAction SilentlyContinue
     } catch {
@@ -243,11 +280,13 @@ if ($installT3Desktop) {
     }
 }
 
-Write-Host "  Nota: Al abrir la app de escritorio, T3 Code creara automaticamente el comando 't3'." -ForegroundColor DarkGray
-if (Ask-YesNo "Quieres instalar tambien la CLI independiente de T3 Code (canal nightly)?" $false) {
+Write-Host "  Instalando/verificando CLI 't3' (canal nightly)..." -ForegroundColor DarkGray
+if (Ask-YesNo "Instalar la CLI independiente de T3 Code (canal nightly)?" $true) {
     try {
         powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command '$env:T3CODE_CHANNEL="nightly"; irm https://t3.codes/install.ps1 | iex'
         if ($LASTEXITCODE -eq 0) {
+            Ensure-UserPathEntry (Join-Path $env:USERPROFILE ".local\bin")
+            Refresh-SessionPath
             Write-Ok "CLI independiente de T3 Code instalada."
         } else {
             Write-Warn "La instalacion de la CLI independiente devolvio codigo $LASTEXITCODE."
