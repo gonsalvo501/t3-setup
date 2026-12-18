@@ -12,12 +12,12 @@ for arg in "$@"; do
 done
 
 echo "============================================================"
-echo "  Instalador Automático: T3 Code Nightly + Codex + OpenCode"
+echo "  Instalador Automático: T3 Code Nightly + Codex + OpenCode + Antigravity"
 echo "  (Linux)"
 echo "============================================================"
 
 if [ "$AUTO_YES" -eq 0 ] && [ -t 0 ]; then
-  printf "¿Deseas instalar T3 Code Nightly, Codex CLI y OpenCode CLI en este equipo? [S/n]: "
+  printf "¿Deseas instalar T3 Code Nightly, Codex CLI, OpenCode CLI y Antigravity CLI en este equipo? [S/n]: "
   read -r ANS
   case "${ANS:-S}" in
     s|S|si|SI|sí|SÍ|y|Y|yes|YES|"") ;;
@@ -51,7 +51,7 @@ fi
 
 # 1. Dependencias básicas (curl, git, python3/jq opcional)
 echo ""
-echo "[1/5] Comprobando dependencias del sistema (curl, git)..."
+echo "[1/6] Comprobando dependencias del sistema (curl, git)..."
 if command -v apt-get >/dev/null 2>&1; then
   $SUDO apt-get update -qq
   $SUDO apt-get install -y -qq curl git ca-certificates
@@ -63,7 +63,7 @@ fi
 
 # 2. Comprobar / Instalar Node.js v22+
 echo ""
-echo "[2/5] Comprobando Node.js (v22+ requerido por Codex)..."
+echo "[2/6] Comprobando Node.js (v22+ requerido por Codex)..."
 NEED_NODE=0
 if ! command -v node >/dev/null 2>&1; then
   NEED_NODE=1
@@ -96,7 +96,7 @@ fi
 
 # 3. Instalar T3 Code (Nightly) Desktop + CLI
 echo ""
-echo "[3/5] Descargando e instalando T3 Code (Nightly)..."
+echo "[3/6] Descargando e instalando T3 Code (Nightly)..."
 RELEASE_JSON="$(curl -fsSL "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=10")"
 
 get_asset_url() {
@@ -150,7 +150,7 @@ done
 
 # 4. Instalar @openai/codex y @opencode/cli sin errores EACCES
 echo ""
-echo "[4/5] Instalando OpenAI Codex CLI y OpenCode CLI..."
+echo "[4/6] Instalando OpenAI Codex CLI y OpenCode CLI..."
 NPM_PREFIX="$(npm config get prefix 2>/dev/null || echo "")"
 if [ "$(id -u)" -ne 0 ] && [ -n "$NPM_PREFIX" ] && [ ! -w "$NPM_PREFIX" ]; then
   mkdir -p "$HOME/.npm-global"
@@ -166,26 +166,50 @@ fi
 npm install -g @openai/codex@latest @opencode/cli@latest
 echo "  -> [OK] Codex y OpenCode instalados."
 
-# 5. Crear configuraciones base limpias si no existen
+# 5. Instalar Antigravity CLI (agy)
 echo ""
-echo "[5/5] Creando configuraciones base limpias..."
-RAW_BASE="https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/templates"
+echo "[5/6] Comprobando / instalando Antigravity CLI (agy)..."
+if command -v agy >/dev/null 2>&1; then
+  echo "  -> [OK] Antigravity CLI (agy) ya instalado."
+else
+  curl -fsSL https://antigravity.google/cli/install.sh | bash || echo "[!] No se pudo instalar agy automáticamente; prueba: curl -fsSL https://antigravity.google/cli/install.sh | bash"
+  export PATH="$HOME/.local/bin:$PATH"
+fi
 
-mkdir -p "$HOME/.codex" "$HOME/.config/opencode" "$HOME/.t3/userdata"
+# 6. Crear configuraciones base limpias si no existen
+echo ""
+echo "[6/6] Creando configuraciones base limpias..."
+RAW_BASE="https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main"
+
+mkdir -p "$HOME/.codex" "$HOME/.config/opencode" "$HOME/.t3/userdata" "$HOME/.local/bin"
 
 if [ ! -f "$HOME/.config/opencode/opencode.json" ]; then
-  curl -fsSL "$RAW_BASE/opencode.starter.json" -o "$HOME/.config/opencode/opencode.json" || true
+  curl -fsSL "$RAW_BASE/templates/opencode.starter.json" -o "$HOME/.config/opencode/opencode.json" || true
 fi
 
 if [ ! -f "$HOME/.t3/userdata/settings.json" ]; then
-  curl -fsSL "$RAW_BASE/t3-settings.starter.json" -o "$HOME/.t3/userdata/settings.json" || true
+  curl -fsSL "$RAW_BASE/templates/t3-settings.starter.json" -o "$HOME/.t3/userdata/settings.json" || true
+fi
+
+if curl -fsSL "$RAW_BASE/scripts/configurar-cuentas-mac-linux.sh" -o "$HOME/.local/bin/t3code-cuentas"; then
+  chmod +x "$HOME/.local/bin/t3code-cuentas"
 fi
 
 echo ""
 echo "============================================================"
 echo "  ¡Instalación completada!"
-echo "  Siguientes pasos:"
+echo "  Siguientes pasos (o ejecuta 't3code-cuentas' para el menú):"
 echo "    1. codex login            (inicia sesión en ChatGPT/OpenAI)"
-echo "    2. opencode auth login    (configura proveedores gratuitos)"
-echo "    3. Abre T3 Code (Nightly) desde tu menú de aplicaciones."
+echo "    2. opencode auth login    (configura proveedores en OpenCode)"
+echo "    3. agy login              (vincula tu cuenta de Antigravity)"
+echo "    4. Abre T3 Code (Nightly) desde tu menú de aplicaciones."
 echo "============================================================"
+
+if [ -t 0 ] && [ -x "$HOME/.local/bin/t3code-cuentas" ]; then
+  printf "¿Quieres abrir ahora el menú para vincular tus cuentas? [S/n]: "
+  read -r MENU_ANS
+  case "${MENU_ANS:-S}" in
+    n|N|no|NO) ;;
+    *) "$HOME/.local/bin/t3code-cuentas" ;;
+  esac
+fi

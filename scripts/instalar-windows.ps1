@@ -86,7 +86,8 @@ function Refresh-SessionPath {
         (Join-Path $env:APPDATA "npm"),
         (Join-Path $env:ProgramFiles "Git\cmd"),
         (Join-Path $env:USERPROFILE ".t3\bin"),
-        (Join-Path $env:USERPROFILE ".local\bin")
+        (Join-Path $env:USERPROFILE ".local\bin"),
+        (Join-Path $env:LOCALAPPDATA "agy\bin")
     ) | Where-Object { Test-Path $_ }
     $combined = @($machinePath, $userPath) + $extra | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
     $env:Path = ($combined -join ";")
@@ -395,9 +396,42 @@ if (Ask-YesNo "Instalar o actualizar OpenCode CLI (@opencode/cli) globalmente vi
 }
 
 # ------------------------------------------------------------------
-# 5. Plantillas de configuracion limpia (sin credenciales)
+# 5. Antigravity CLI (agy)
 # ------------------------------------------------------------------
-Write-Title "5/5 Configuracion base limpia"
+Write-Title "5/6 Instalando Antigravity CLI (agy)"
+
+$agyCmd = Get-Command agy -ErrorAction SilentlyContinue
+if (-not $agyCmd -and (Test-Path (Join-Path $env:LOCALAPPDATA "agy\bin\agy.exe"))) {
+    Refresh-SessionPath
+    $agyCmd = Get-Command agy -ErrorAction SilentlyContinue
+}
+
+if ($agyCmd) {
+    Write-Ok "Antigravity CLI (agy) ya esta instalado: $($agyCmd.Source)"
+} else {
+    if (Ask-YesNo "Instalar Antigravity CLI (agy) desde antigravity.google?" $true) {
+        try {
+            Invoke-External {
+                powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command '$ProgressPreference="SilentlyContinue"; irm https://antigravity.google/cli/install.ps1 | iex'
+            }
+            Ensure-UserPathEntry (Join-Path $env:LOCALAPPDATA "agy\bin")
+            Refresh-SessionPath
+            $agyCmd = Get-Command agy -ErrorAction SilentlyContinue
+            if ($agyCmd) {
+                Write-Ok "Antigravity CLI (agy) instalado correctamente."
+            } else {
+                Write-Warn "Se ejecuto el instalador de Antigravity CLI; si no aparece 'agy', reinicia la terminal."
+            }
+        } catch {
+            Write-Warn "No se pudo instalar Antigravity CLI automaticamente: $($_.Exception.Message)"
+        }
+    }
+}
+
+# ------------------------------------------------------------------
+# 6. Plantillas de configuracion limpia (sin credenciales)
+# ------------------------------------------------------------------
+Write-Title "6/6 Configuracion base limpia"
 
 $codexDir = Join-Path $env:USERPROFILE ".codex"
 $codexConfigDest = Join-Path $codexDir "config.toml"
@@ -432,10 +466,10 @@ $t3SettingsDest = Join-Path $t3UserDataDir "settings.json"
 $t3SettingsTemplate = Join-Path $TemplatesDir "t3-settings.starter.json"
 
 if (-not (Test-Path $t3SettingsDest)) {
-    if (Ask-YesNo "Activar Codex y OpenCode con seguimiento de uso en T3 Code ($t3SettingsDest)?" $true) {
+    if (Ask-YesNo "Activar Antigravity, Codex y OpenCode con seguimiento de uso en T3 Code ($t3SettingsDest)?" $true) {
         New-Item -ItemType Directory -Force -Path $t3UserDataDir | Out-Null
         Copy-Item -Path $t3SettingsTemplate -Destination $t3SettingsDest
-        Write-Ok "Creado $t3SettingsDest (Codex y OpenCode activados con usageAccess = allowed)."
+        Write-Ok "Creado $t3SettingsDest (Antigravity, Codex y OpenCode activados con usageAccess = allowed)."
     }
 } else {
     Write-Ok "Ya existe $t3SettingsDest (se respeta tu configuracion actual de T3 Code)."
@@ -449,8 +483,9 @@ Write-Host "  Siguientes pasos para usar T3 Code con tus propias cuentas:" -Fore
 Write-Host "    1. Ejecuta 'Configurar-Cuentas.bat' (o en terminal):" -ForegroundColor Gray
 Write-Host "         codex login            (tu cuenta ChatGPT o API key de OpenAI)" -ForegroundColor Cyan
 Write-Host "         opencode auth login    (tu proveedor: OpenCode, NVIDIA, Anthropic, etc.)" -ForegroundColor Cyan
+Write-Host "         agy login              (tu cuenta de Google / Antigravity)" -ForegroundColor Cyan
 Write-Host "    2. Abre 'T3 Code (Nightly)' desde el menu Inicio." -ForegroundColor Gray
-Write-Host "    3. En T3 Code -> Ajustes (Settings) -> Providers, activa Codex y OpenCode." -ForegroundColor Gray
+Write-Host "    3. En T3 Code -> Ajustes (Settings) -> Providers, activa Antigravity, Codex y OpenCode." -ForegroundColor Gray
 Write-Host ""
 
 if ($Unattended) {
