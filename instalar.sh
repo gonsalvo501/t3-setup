@@ -179,7 +179,7 @@ fi
 # 6. Crear configuraciones base limpias si no existen
 echo ""
 echo "[6/6] Creando configuraciones base limpias..."
-RAW_BASE="https://raw.githubusercontent.com/gonsalvo501/T3code-ayudas/main"
+RAW_BASE="https://raw.githubusercontent.com/gonsalvo501/t3-setup/main"
 
 mkdir -p "$HOME/.codex" "$HOME/.config/opencode" "$HOME/.t3/userdata" "$HOME/.local/bin"
 
