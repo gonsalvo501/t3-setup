@@ -5,7 +5,7 @@
 > **Instalación en 1 paso (Windows):** abre **PowerShell**, pulsa el botón de copiar en el recuadro de abajo, pégalo y pulsa **Enter**.
 
 ```powershell
-irm https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/instalar.ps1 | iex
+irm https://raw.githubusercontent.com/gonsalvo501/T3code-ayudas/main/instalar.ps1 | iex
 ```
 
 Este repositorio monta **desde cero y de forma automática** un entorno limpio e independiente con:
@@ -73,7 +73,7 @@ En el menú que se abre automáticamente (o abriendo **`Configurar-Cuentas.bat`*
 Abre una terminal en Linux (Ubuntu/Debian/Mint, Fedora o Arch) y ejecuta:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/main/instalar.sh | bash
+curl -fsSL https://raw.githubusercontent.com/gonsalvo501/T3code-ayudas/main/instalar.sh | bash
 ```
 
 *(Instala automáticamente `curl`, `git`, Node.js 22 LTS, T3 Code Nightly `.deb` o `.AppImage`, `@openai/codex`, `@opencode/cli`, Antigravity CLI `agy`, el comando `t3code-cuentas` para vincular cuentas y las configuraciones base).*
@@ -81,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/sanjurjogon-crypto/T3code-ayudas/ma
 ## Instalación en macOS
 
 ```bash
-git clone https://github.com/sanjurjogon-crypto/T3code-ayudas.git
+git clone https://github.com/gonsalvo501/T3code-ayudas.git
 cd T3code-ayudas
 chmod +x scripts/instalar-mac-linux.sh
 ./scripts/instalar-mac-linux.sh
